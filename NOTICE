@@ -1,0 +1,71 @@
+OrbLearn
+Copyright (c) 2024-2026 Beom Seok Kang
+Licensed under the MIT License (see LICENSE).
+
+This repository includes code taken from, or ported from, the projects below. Each is distributed
+under the MIT License; the copyright notices are reproduced here or kept next to the code.
+
+
+EquiformerV3
+  Location: orblearn/models/equiformer_v3/
+  Source:   https://github.com/atomicarchitects/equiformer_v3, commit a7300c5
+            (experimental/models/equiformer_v3)
+  License:  MIT, Copyright (c) 2026 The Atomic Architects (orblearn/models/equiformer_v3/LICENSE)
+  Changes:  listed in orblearn/models/equiformer_v3/__init__.py
+
+
+eSEN (fairchem)
+  Location: orblearn/models/esen/
+  Source:   https://github.com/FAIR-Chem/fairchem, commit 518d0ea1 (src/fairchem/core/models/esen)
+  License:  MIT, Copyright (c) Meta, Inc. and its affiliates (orblearn/models/esen/LICENSE)
+  Changes:  listed in orblearn/models/esen/__init__.py
+
+
+OrbitAll
+  Location: UNiTE and its building blocks (orblearn/models/unite.py, orblearn/modules/embedding.py,
+            message_passing.py, decoding.py, pooling.py), the orbital graph construction
+            (orblearn/modules/graph_loader.py) and the GFN1-xTB interface (orblearn/features/xtb.py)
+            were ported from the OrbitAll code (commit e477e4b) to e3nn. orblearn/constants/overlap3idx.pt
+            is the three-index overlap file distributed with OrbitAll.
+  Source:   OrbitAll code, https://doi.org/10.5281/zenodo.24522144
+  License:  MIT
+
+  MIT License
+
+  Copyright (c) 2025 Beom Seok Kang and Maurice D. Hanisch
+
+  Permission is hereby granted, free of charge, to any person obtaining a copy
+  of this software and associated documentation files (the "Software"), to deal
+  in the Software without restriction, including without limitation the rights
+  to use, copy, modify, merge, publish, distribute, sublicense, and/or sell
+  copies of the Software, and to permit persons to whom the Software is
+  furnished to do so, subject to the following conditions:
+
+  The above copyright notice and this permission notice shall be included in all
+  copies or substantial portions of the Software.
+
+  THE SOFTWARE IS PROVIDED "AS IS", WITHOUT WARRANTY OF ANY KIND, EXPRESS OR
+  IMPLIED, INCLUDING BUT NOT LIMITED TO THE WARRANTIES OF MERCHANTABILITY,
+  FITNESS FOR A PARTICULAR PURPOSE AND NONINFRINGEMENT. IN NO EVENT SHALL THE
+  AUTHORS OR COPYRIGHT HOLDERS BE LIABLE FOR ANY CLAIM, DAMAGES OR OTHER
+  LIABILITY, WHETHER IN AN ACTION OF CONTRACT, TORT OR OTHERWISE, ARISING FROM,
+  OUT OF OR IN CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER DEALINGS IN THE
+  SOFTWARE.
+
+
+Not included
+
+  e3nn, PyTorch, PyTorch Geometric, torch-scatter, torch-cluster, NumPy, h5py and pydantic are
+  dependencies installed separately under their own licenses. tblite (LGPL-3.0), MOPAC, PySCF and
+  the g-xTB build of xtb (https://github.com/grimme-lab/g-xtb) were used to compute features and are
+  not distributed here.
+
+  torch-gauge (https://github.com/zrqiao/torch-gauge, GPL-3.0) is not distributed here and no
+  torch-gauge code is included. It is used only as an optional numerical reference by
+  test/test_unite_faithful.py, which imports it if it is installed separately and is skipped
+  otherwise. The UNiTE layers in orblearn/o3/ and orblearn/nn/ implement the operations described
+  for OrbNet-Equi on top of e3nn; they keep torch-gauge's conventions for O(3) metadata, block order
+  and channel order so that models match the OrbitAll reference numerically.
+
+  The three-index overlap files other than overlap3idx.pt were generated in this work with
+  tools/overlap3idx/ (see orblearn/constants/README.md).

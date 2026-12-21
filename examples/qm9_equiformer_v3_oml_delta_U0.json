@@ -1,0 +1,54 @@
+{
+ "run_name": "qm9_equiformer_v3_oml_delta_U0",
+ "save_dir": "runs/qm9_equiformer_v3_oml_delta_U0",
+ "seed": 0,
+ "data": {
+  "h5_path": "data/qm9_gfn1.h5",
+  "split_path": "data/qm9_split.npz",
+  "num_workers": 6,
+  "target": "U0",
+  "unit": "mhartree",
+  "report_unit": "mev",
+  "orbital": true,
+  "batch_size": 48
+ },
+ "model": {
+  "backbone": "equiformer_v3",
+  "head": "sum",
+  "delta": true,
+  "normalize": false,
+  "kwargs": {
+   "num_layers": 5,
+   "num_channels": 96,
+   "lmax": 4,
+   "mmax": 4,
+   "num_heads": 4,
+   "attn_hidden_channels": 48,
+   "attn_alpha_channels": 64,
+   "attn_value_channels": 24,
+   "ffn_hidden_channels": 96,
+   "edge_channels": 64,
+   "num_radial_basis": 128,
+   "attn_grid_resolution_list": [
+    18,
+    18
+   ],
+   "ffn_grid_resolution_list": [
+    18,
+    18
+   ],
+   "alpha_drop": 0.0
+  }
+ },
+ "optim": {
+  "optimizer": "adamw",
+  "lr": 0.00015,
+  "eps": 1e-08,
+  "weight_decay": 0.0,
+  "scheduler_interval": "step",
+  "warmup_epochs": 5,
+  "lr_min": 1e-06,
+  "loss": "l1",
+  "max_epochs": 300
+ }
+}

@@ -1,0 +1,11 @@
+# Versions used to train the models in the paper (Python 3.11, CUDA 12.6).
+# Install torch, torch-scatter and torch-cluster first from the PyTorch and PyG wheel indexes (see README).
+torch==2.6.0
+torch-geometric==2.6.1
+torch-scatter==2.1.2
+torch-cluster==1.6.3
+e3nn==0.6.0
+numpy==2.4.6
+scipy==1.17.1
+h5py==3.16.0
+pydantic==2.14.3
