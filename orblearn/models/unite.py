@@ -17,17 +17,17 @@ class UNiTE(nn.Module):
 
     def __init__(self, n_matrices=4, hidden_metadata=HIDDEN_METADATA, n_conv=4, n_decoding=4, attn_heads=8,
                  block_dim=8, edge_rbf_dim=16, enc_norm="batch", mp_norm="node", dec_norm="batch",
-                 activation="swish", edge_shells=(2, 1, 0)):
+                 activation="swish"):
         super().__init__()
         self.irreps_out = metadata_to_irreps(hidden_metadata)
         attn_dim = self.irreps_out.num_irreps // attn_heads
         self.embedding = OrbNetEquiEmbedding(
             node_irreps(n_matrices), self.irreps_out, n_matrices, edge_rbf_dim=edge_rbf_dim,
-            attn_dim=attn_dim, block_dim=block_dim, norm=enc_norm, activation=activation, edge_shells=edge_shells,
+            attn_dim=attn_dim, block_dim=block_dim, norm=enc_norm, activation=activation,
         )
         self.message_passing = nn.ModuleList([
             OrbNetEquiMessagePassing(hidden_metadata, attn_dim=attn_dim, heads=attn_heads, block_dim=block_dim,
-                                     norm=mp_norm, activation=activation, edge_shells=edge_shells)
+                                     norm=mp_norm, activation=activation)
             for _ in range(n_conv)
         ])
         self.decoding = nn.ModuleList([

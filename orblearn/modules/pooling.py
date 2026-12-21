@@ -40,19 +40,37 @@ class ElementShift(nn.Module):
         return (y.squeeze(1) - x @ coef).numpy()
 
 
-class SumHead(nn.Module):
-    """Extensive scalar: sum over atoms of W . invariants + b_z."""
+class ChargeShift(nn.Module):
+    """Per-total-charge bias b_Q, fitted together with the element biases (OrbitAll's charge shift)."""
 
-    def __init__(self, irreps_in):
+    max_charge = 10
+
+    def __init__(self):
+        super().__init__()
+        self.shift = nn.Embedding(2 * self.max_charge + 1, 1)
+        nn.init.zeros_(self.shift.weight)
+
+    def forward(self, charge):
+        return self.shift(charge + self.max_charge).squeeze(-1)
+
+
+class SumHead(nn.Module):
+    """Extensive scalar: sum over atoms of W . invariants + b_z, plus b_Q per molecule if charge_offset."""
+
+    def __init__(self, irreps_in, charge_offset=False):
         super().__init__()
         self.irreps_in = irreps_in
         self.out = nn.Linear(irreps_in.num_irreps, 1)
         self.shift = ElementShift()
+        self.charge_shift = ChargeShift() if charge_offset else None
         self.register_buffer("scale", torch.ones(()))
 
     def forward(self, node, data):
         atom = self.scale * self.out(invariant(node, self.irreps_in)).squeeze(-1) + self.shift(data.z)
-        return scatter(atom, data.batch, dim=0, dim_size=data.num_graphs, reduce="sum").unsqueeze(-1)
+        out = scatter(atom, data.batch, dim=0, dim_size=data.num_graphs, reduce="sum")
+        if self.charge_shift is not None:
+            out = out + self.charge_shift(data.charge)
+        return out.unsqueeze(-1)
 
 
 class AttentionHead(nn.Module):

@@ -76,7 +76,7 @@ class OrbitalEdgeEmbedding(GraphModuleMixin, nn.Module):
 
 
 class NequIP(OrbLearnBackbone):
-    def __init__(self, orbital=True, n_matrices=4, edge_shells=(2, 1, 0), placement="interleave", envelope=False, envelope_cutoff=15.0,
+    def __init__(self, orbital=True, n_matrices=4, placement="interleave", envelope=False, envelope_cutoff=15.0,
                  r_max=5.0, num_layers=4, l_max=2, parity=True, num_features=64, radial_mlp_depth=2,
                  radial_mlp_width=64, num_bessels=8, polynomial_cutoff_p=6, type_embed_num_features=64,
                  embedding_kwargs=None):
@@ -121,7 +121,7 @@ class NequIP(OrbLearnBackbone):
         self.irreps_node = hidden
         if orbital:
             assert all(layer.irreps_out[AtomicDataDict.NODE_FEATURES_KEY] == hidden for layer in self.layers)
-        self.setup_orbital(orbital, n_matrices, num_layers, placement, embedding_kwargs, edge_shells)
+        self.setup_orbital(orbital, n_matrices, num_layers, placement, embedding_kwargs)
         if orbital and placement == "replace":
             for layer in self.layers:  # message path replaced by the orbital BraKet update; self-connection kept
                 del layer.conv.linear_1, layer.conv.tp_scatter, layer.conv.edge_mlp, layer.conv.linear_2

@@ -12,11 +12,12 @@ class OrbLearnModel(nn.Module):
     OrbNet-Equi initialises its dipole outputs with the tight-binding dipole.
     """
 
-    def __init__(self, backbone, head="sum", delta=False):
+    def __init__(self, backbone, head="sum", delta=False, charge_offset=False):
         super().__init__()
         self.backbone = backbone
         self.head_name = head
-        self.head = HEADS[head](backbone.irreps_out)
+        head_kwargs = {"charge_offset": True} if charge_offset else {}
+        self.head = HEADS[head](backbone.irreps_out, **head_kwargs)
         self.delta = delta
 
     def forward(self, data):
@@ -28,11 +29,8 @@ class OrbLearnModel(nn.Module):
         return out
 
 
-def build_backbone(name, n_matrices, orbital, edge_shells=(2, 1, 0), **kwargs):
-    """edge_shells: s, p, d shells per atom in the padded edge blocks (graph_loader.edge_shells(basis))."""
+def build_backbone(name, n_matrices, orbital, **kwargs):
     name = name.lower()
-    if tuple(edge_shells) != (2, 1, 0):
-        kwargs["edge_shells"] = tuple(edge_shells)
     if name == "unite":
         assert orbital, "UNiTE has no atomic-number input path; it is run with orbital features only"
         from .unite import UNiTE
