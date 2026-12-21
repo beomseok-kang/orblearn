@@ -5,7 +5,7 @@ import torch.nn as nn
 from e3nn import o3
 from e3nn.nn import BatchNorm
 
-from ..modules.graph_loader import MINIMAL_SHELLS, node_irreps, slot_channel
+from ..modules.graph_loader import node_irreps
 from ..nn.linear import IELin
 from ..nn.norm import EvNorm
 from ..nn.rbf import GaussianWavelet
@@ -13,16 +13,15 @@ from ..nn.functional import scalar_mul
 from ..util.functional import resolve_activation
 
 # Padded edge-block slots 2x0e + 1x1o grouped into channels: s1, s2, p.
-SLOT_CHANNEL = slot_channel(MINIMAL_SHELLS)
+SLOT_CHANNEL = torch.tensor([0, 1, 2, 2, 2])
 
 
-def block_invariant(blocks, eps=1e-4, channel=SLOT_CHANNEL):
-    """(E, S, S, n_mat) -> (E, C, C, n_mat): norm of every (bra channel, ket channel) sub-block."""
-    idx = channel.to(blocks.device)
-    n_channels = int(idx.max()) + 1
+def block_invariant(blocks, eps=1e-4):
+    """(E, 5, 5, n_mat) -> (E, 3, 3, n_mat): norm of every (bra channel, ket channel) sub-block."""
+    idx = SLOT_CHANNEL.to(blocks.device)
     sq = blocks.pow(2)
-    sq = sq.new_zeros(sq.shape[0], n_channels, sq.shape[2], sq.shape[-1]).index_add_(1, idx, sq)
-    sq = sq.new_zeros(sq.shape[0], n_channels, n_channels, sq.shape[-1]).index_add_(2, idx, sq)
+    sq = sq.new_zeros(sq.shape[0], 3, 5, sq.shape[-1]).index_add_(1, idx, sq)
+    sq = sq.new_zeros(sq.shape[0], 3, 3, sq.shape[-1]).index_add_(2, idx, sq)
     return (sq + eps**2).sqrt() - eps
 
 
@@ -36,11 +35,9 @@ class OrbNetEquiEmbedding(nn.Module):
     """
 
     def __init__(self, irreps_in, irreps_hidden, n_matrices, edge_rbf_dim=16, attn_dim=32, block_dim=8,
-                 norm="batch", activation="swish", edge_shells=MINIMAL_SHELLS):
+                 norm="batch", activation="swish"):
         super().__init__()
         dim = irreps_hidden.num_irreps
-        self.register_buffer("slot_channel", slot_channel(edge_shells), persistent=False)
-        n_channels = sum(edge_shells)
         self.irreps_hidden = irreps_hidden
         self.lmax = irreps_hidden.lmax
         self.activation = resolve_activation(activation)
@@ -50,7 +47,7 @@ class OrbNetEquiEmbedding(nn.Module):
         self.node_lin3 = IELin(irreps_hidden, irreps_hidden)
         self.edge_lin = nn.Linear(n_matrices, block_dim, bias=False)
         self.kernel_rbf = GaussianWavelet(n_matrices, edge_rbf_dim, eps=0.3, alpha=1.08)
-        self.rbf_layer = nn.Linear(n_channels**2 * n_matrices * edge_rbf_dim, attn_dim, bias=False)
+        self.rbf_layer = nn.Linear(9 * n_matrices * edge_rbf_dim, attn_dim, bias=False)
 
     def embed_nodes(self, node_orb):
         h0 = self.node_lin1(node_orb)
@@ -59,9 +56,9 @@ class OrbNetEquiEmbedding(nn.Module):
         return self.node_lin3(h0 + scalar_mul(g1, h1, self.irreps_hidden))
 
     def embed_edges(self, edge_orb):
-        """(E, n_mat, S, S) -> lifted blocks (E, S, S, block_dim) and attention RBFs (E, attn_dim)."""
-        blocks = edge_orb.permute(0, 2, 3, 1)  # (E, S, S, n_mat), OrbitAll's layout
-        kernel = self.kernel_rbf(-torch.log(block_invariant(blocks, channel=self.slot_channel) + 1e-6))  # (E, C, C, n_mat, n_rbf)
+        """(E, n_mat, 5, 5) -> lifted blocks (E, 5, 5, block_dim) and attention RBFs (E, attn_dim)."""
+        blocks = edge_orb.permute(0, 2, 3, 1)  # (E, 5, 5, n_mat), OrbitAll's layout
+        kernel = self.kernel_rbf(-torch.log(block_invariant(blocks) + 1e-6))  # (E, 3, 3, n_mat, n_rbf)
         rbf = self.rbf_layer((kernel + kernel.transpose(1, 2)).flatten(1))
         return self.edge_lin(blocks), rbf
 
@@ -106,11 +103,10 @@ class OrbitalInput(nn.Module):
     normalising them to unit scale makes NequIP's radial MLPs blow up at initialisation.
     """
 
-    def __init__(self, n_matrices, irreps_out, irreps_embed, edge_shells=MINIMAL_SHELLS, **embedding_kwargs):
+    def __init__(self, n_matrices, irreps_out, irreps_embed, **embedding_kwargs):
         super().__init__()
         self.embedding = OrbNetEquiEmbedding(node_irreps(n_matrices), irreps_embed, n_matrices,
-                                             attn_dim=irreps_embed.num_irreps // 8, edge_shells=edge_shells,
-                                             **embedding_kwargs)
+                                             attn_dim=irreps_embed.num_irreps // 8, **embedding_kwargs)
         self.project = IELin(irreps_embed, irreps_out)
         self.node_norm = BatchNorm(irreps_out)
         self.n_edge = self.embedding.rbf_layer.out_features
@@ -121,3 +117,21 @@ class OrbitalInput(nn.Module):
         node, lifted, rbf, sh = self.embedding(data.node_orb, data.edge_orb, vec / vec.norm(dim=-1, keepdim=True))
         edges = OrbitalEdges(edge_index, reverse_edges(edge_index, data.num_nodes), lifted, rbf, sh)
         return self.node_norm(self.project(node)), edges
+
+
+class ChargeSpinEmbedding(nn.Module):
+    """
+    UMA's system embedding (fairchem models/uma, ChgSpinEmbedding with rand_emb and mix_csd,
+    without the dataset embedding): learnable vectors for total charge (-100..100) and spin
+    multiplicity (0..100, 0 = unknown), mixed by Linear + SiLU into one vector per molecule.
+    The backbone adds it to the l = 0 features of every atom.
+    """
+
+    def __init__(self, channels):
+        super().__init__()
+        self.charge = nn.Embedding(201, channels)
+        self.spin = nn.Embedding(101, channels)
+        self.mix = nn.Linear(2 * channels, channels)
+
+    def forward(self, charge, spin):
+        return torch.nn.functional.silu(self.mix(torch.cat([self.charge(charge + 100), self.spin(spin)], dim=1)))

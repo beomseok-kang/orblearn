@@ -12,16 +12,17 @@ import torch
 import torch.nn as nn
 from torch_cluster import radius_graph
 
+from ..modules.embedding import ChargeSpinEmbedding
 from .base import OrbLearnBackbone
 from .equiformer import from_e3nn_layout, so3_irreps, to_e3nn_layout
 from .esen.esen import eSEN_Backbone
 
 
 class ESEN(OrbLearnBackbone):
-    def __init__(self, orbital=True, n_matrices=4, edge_shells=(2, 1, 0), placement="interleave", envelope=False, envelope_cutoff=15.0,
+    def __init__(self, orbital=True, n_matrices=4, placement="interleave", envelope=False, envelope_cutoff=15.0,
                  r_max=5.0, sphere_channels=128, lmax=2, mmax=2, num_layers=4, hidden_channels=128,
                  edge_channels=128, num_distance_basis=512, norm_type="rms_norm_sh", act_type="s2",
-                 mlp_type="grid", embedding_kwargs=None, **kwargs):
+                 mlp_type="grid", embedding_kwargs=None, charge_spin=False, **kwargs):
         # Defaults follow the upstream eSEN_Backbone signature; not tuned for QM9.
         super().__init__()
         self.r_max = r_max
@@ -38,8 +39,10 @@ class ESEN(OrbLearnBackbone):
             del self.model.sphere_embedding, self.model.source_embedding, self.model.target_embedding
             del self.model.distance_expansion
             self.orbital_edge = nn.Linear(32, self.model.edge_channels_list[0])
+        # AML only: in OML, charge and spin reach the model through the spin-polarized matrices
+        self.charge_spin = ChargeSpinEmbedding(sphere_channels) if charge_spin and not orbital else None
         self.irreps_node = self.irreps_out = so3_irreps(lmax, sphere_channels)
-        self.setup_orbital(orbital, n_matrices, num_layers, placement, embedding_kwargs, edge_shells)
+        self.setup_orbital(orbital, n_matrices, num_layers, placement, embedding_kwargs)
         if orbital and placement == "replace":
             for block in self.model.blocks:
                 del block.edge_wise  # replaced by the orbital BraKet update
@@ -57,6 +60,8 @@ class ESEN(OrbLearnBackbone):
         if edges is None:
             x = data.pos.new_zeros(data.num_nodes, (self.lmax + 1) ** 2, self.channels)
             x[:, 0, :] = model.sphere_embedding(data.z)
+            if self.charge_spin is not None:
+                x[:, 0, :] = x[:, 0, :] + self.charge_spin(data.charge, data.spin)[data.batch]
             x_edge = torch.cat([model.distance_expansion(dist), model.source_embedding(data.z[source]),
                                 model.target_embedding(data.z[target])], dim=1)
         else:

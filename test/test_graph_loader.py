@@ -59,18 +59,3 @@ def test_equivariance(improper):
 def test_edge_reduction_is_orthogonal():
     basis = EdgeBlockToIrreps(1).basis
     assert torch.allclose(basis @ basis.T, torch.eye(25), atol=1e-6)
-
-
-def test_graph_matrices_fix_the_graph():
-    """A matrix subset with graph_mats = all matrices keeps the full graph and only the subset's features."""
-    out = run_gfn1(Z, POS)
-    full = torch.tensor(np.stack([out[m] for m in MATS]))
-    subset = torch.tensor(np.stack([out[m] for m in ["S", "H"]]))
-    builder = OrbitalGraphBuilder(edge_log_cutoff=6.0)  # tight enough that S, H alone drop some edges
-    _, full_edges, full_blocks = builder(torch.tensor(Z), full)
-    _, subset_edges, _ = builder(torch.tensor(Z), subset)
-    nodes, edges, blocks = builder(torch.tensor(Z), subset, full)
-    assert subset_edges.shape[1] < full_edges.shape[1]
-    assert torch.equal(edges, full_edges)
-    assert torch.allclose(blocks, full_blocks[:, 2:])
-    assert torch.allclose(nodes, builder(torch.tensor(Z), subset)[0])

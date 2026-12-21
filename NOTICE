@@ -21,6 +21,13 @@ eSEN (fairchem)
   Changes:  listed in orblearn/models/esen/__init__.py
 
 
+UMA charge/spin embedding (fairchem)
+  Location: ChargeSpinEmbedding in orblearn/modules/embedding.py
+  Source:   https://github.com/FAIR-Chem/fairchem (src/fairchem/core/models/uma, ChgSpinEmbedding with
+            rand_emb, and the charge/spin mixing layer), reimplemented in a few lines
+  License:  MIT, Copyright (c) Meta, Inc. and its affiliates
+
+
 OrbitAll
   Location: UNiTE and its building blocks (orblearn/models/unite.py, orblearn/modules/embedding.py,
             message_passing.py, decoding.py, pooling.py), the orbital graph construction
@@ -66,6 +73,3 @@ Not included
   otherwise. The UNiTE layers in orblearn/o3/ and orblearn/nn/ implement the operations described
   for OrbNet-Equi on top of e3nn; they keep torch-gauge's conventions for O(3) metadata, block order
   and channel order so that models match the OrbitAll reference numerically.
-
-  The three-index overlap files other than overlap3idx.pt were generated in this work with
-  tools/overlap3idx/ (see orblearn/constants/README.md).

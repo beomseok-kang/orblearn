@@ -5,22 +5,19 @@ from pydantic import BaseModel
 
 
 class DataConfig(BaseModel):
+    dataset: str = "qm9"  # qm9 (split_path selects molecules), qm9star (the HDF5 file holds train/val/test groups)
     h5_path: str
-    split_path: str
+    split_path: Optional[str] = None
     target: str = "U0"  # U0, homo, lumo, mu
     unit: str = "mhartree"  # training unit, see util.dataset.UNITS
     report_unit: str = "mev"
     orbital: bool = True
     matrices: List[str] = ["F", "P", "S", "H"]
-    graph_matrices: Optional[List[str]] = None  # matrices that define the orbital graph; None = matrices
     edge_log_cutoff: float = 12.0
-    basis: str = "gfn1"  # AO basis of the matrices, see modules.graph_loader.BASES
-    baseline_group: str = "xtb"  # h5 group with the Delta baselines (energy, homo, lumo, dipole)
-    input_norm: bool = False  # per-matrix input scaling fitted on training molecules (modules.input_norm)
-    input_norm_molecules: Optional[int] = None  # fit on this many random training molecules (None = all)
     train_size: Optional[int] = None  # first N of the training split (sorted by gdb id unless train_subset_seed is set)
     train_subset_seed: Optional[int] = None  # if set, train_size takes the first N of a random permutation (nested in N)
     train_repeat: int = 1  # passes over the training subset per epoch, so small subsets get full-size epochs
+    conformers: Optional[List[str]] = None  # qm9star layout: keep only these conformer keys (Hessian QM9 environments)
     eval_size: Optional[int] = None  # first N of val and test; for timing and smoke tests only
     batch_size: int = 64
     num_workers: int = 4
@@ -31,11 +28,12 @@ class ModelConfig(BaseModel):
     head: str = "sum"  # sum, attention, dipole
     delta: bool = False
     normalize: bool = False  # scale the network output by the std of the training targets (after element shifts)
+    charge_offset: bool = False  # per-total-charge bias in the sum head, fitted with the element shifts
     kwargs: Dict = {}
 
 
 class OptimConfig(BaseModel):
-    # Defaults: OrbNet-Equi's QM9 recipe. Other backbones set their own (see examples/).
+    # Defaults: OrbNet-Equi's QM9 recipe. Other backbones set their own in the run config.
     optimizer: str = "adam"  # adam, adamw
     lr: float = 5e-4
     eps: float = 1e-4

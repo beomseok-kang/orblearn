@@ -22,7 +22,6 @@ A backbone subclass implements:
 import torch.nn as nn
 
 from ..modules.embedding import OrbitalInput
-from ..modules.graph_loader import MINIMAL_SHELLS
 from ..modules.message_passing import HIDDEN_METADATA, OrbitalInteraction
 from ..interface.e3nn import metadata_to_irreps
 
@@ -30,8 +29,7 @@ PLACEMENTS = ("interleave", "embedding", "replace")
 
 
 class OrbLearnBackbone(nn.Module):
-    def setup_orbital(self, orbital, n_matrices, num_layers, placement, embedding_kwargs=None,
-                      edge_shells=MINIMAL_SHELLS):
+    def setup_orbital(self, orbital, n_matrices, num_layers, placement, embedding_kwargs=None):
         """Call at the end of the subclass __init__, once irreps_node is known."""
         assert placement in PLACEMENTS, placement
         self.orbital = orbital
@@ -40,15 +38,13 @@ class OrbLearnBackbone(nn.Module):
         if not orbital:
             return
         self.orbital_input = OrbitalInput(n_matrices, self.irreps_node, metadata_to_irreps(HIDDEN_METADATA),
-                                          edge_shells=edge_shells, **(embedding_kwargs or {}))
+                                          **(embedding_kwargs or {}))
         if placement == "embedding":
-            self.orbital_layers = nn.ModuleList([OrbitalInteraction(self.irreps_node, edge_shells=edge_shells)])
+            self.orbital_layers = nn.ModuleList([OrbitalInteraction(self.irreps_node)])
         elif placement == "interleave":
-            self.orbital_layers = nn.ModuleList([OrbitalInteraction(self.irreps_node, edge_shells=edge_shells)
-                                                 for _ in range(num_layers)])
+            self.orbital_layers = nn.ModuleList([OrbitalInteraction(self.irreps_node) for _ in range(num_layers)])
         else:
-            self.orbital_layers = nn.ModuleList([OrbitalInteraction(self.irreps_node, self.message_irreps(i),
-                                                                    edge_shells=edge_shells)
+            self.orbital_layers = nn.ModuleList([OrbitalInteraction(self.irreps_node, self.message_irreps(i))
                                                  for i in range(num_layers)])
 
     def message_irreps(self, i):

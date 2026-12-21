@@ -45,9 +45,26 @@ def fit_element_shifts(model, dataset, normalize=False):
         return
     targets = dataset.labels - (dataset.baselines if model.delta else 0)
     intensive = model.head_name == "attention"
-    residual = model.head.shift.fit(dataset.element_counts, targets, intensive=intensive)
+    if getattr(model.head, "charge_shift", None) is not None:
+        residual = fit_element_and_charge_shifts(model.head, dataset, targets)
+    else:
+        residual = model.head.shift.fit(dataset.element_counts, targets, intensive=intensive)
     if normalize:
         model.head.scale.fill_(float(np.std(residual)))
+
+
+@torch.no_grad()
+def fit_element_and_charge_shifts(head, dataset, targets, elements=(1, 6, 7, 8, 9)):
+    """Joint least squares of targets on element counts and a one-hot of the charges in the training set."""
+    charges = np.unique(dataset.charges)
+    onehot = (dataset.charges[:, None] == charges[None, :]).astype(np.float64)
+    x = torch.as_tensor(np.concatenate([dataset.element_counts, onehot], axis=1), dtype=torch.float64)
+    y = torch.as_tensor(targets, dtype=torch.float64).reshape(-1, 1)
+    coef = torch.linalg.lstsq(x, y, driver="gelsd").solution.squeeze(1)
+    head.shift.shift.weight[list(elements), 0] = coef[:len(elements)].to(head.shift.shift.weight.dtype)
+    weight = head.charge_shift.shift.weight
+    weight[torch.as_tensor(charges) + head.charge_shift.max_charge, 0] = coef[len(elements):].to(weight.dtype)
+    return (y.squeeze(1) - x @ coef).numpy()
 
 
 class Trainer:
@@ -62,8 +79,9 @@ class Trainer:
         if opt.weight_decay > 0:
             # The fitted per-element shifts are tens of hartree; decoupled decay shrinks them far faster than
             # Adam's ~lr-sized steps can restore them, so the rest of the network ends up chasing a drifting offset.
-            shifts = [p for name, p in model.named_parameters() if name.startswith("head.shift.")]
-            others = [p for name, p in model.named_parameters() if not name.startswith("head.shift.")]
+            fitted = ("head.shift.", "head.charge_shift.")
+            shifts = [p for name, p in model.named_parameters() if name.startswith(fitted)]
+            others = [p for name, p in model.named_parameters() if not name.startswith(fitted)]
             params = [{"params": others}, {"params": shifts, "weight_decay": 0.0}]
         self.optimizer = optimizer_class(params, lr=opt.lr, eps=opt.eps, weight_decay=opt.weight_decay)
         self.scheduler = None  # built in fit(), once the number of steps per epoch is known

@@ -17,10 +17,9 @@ import torch
 from torch_geometric.loader import DataLoader
 
 from orblearn.models.wrappers import OrbLearnModel, build_backbone
-from orblearn.modules.graph_loader import edge_shells
-from orblearn.modules.input_norm import InputNormalizer
 from orblearn.util.config import TrainConfig
 from orblearn.util.dataset import QM9Orbital, load_split
+from orblearn.util.qm9star import QM9StarOrbital
 from orblearn.util.trainer import Trainer, fit_element_shifts
 
 
@@ -34,22 +33,6 @@ def parse_overrides(items):
             pass
         overrides[key] = value
     return overrides
-
-
-def input_normalizer(train_set, data, save_dir, seed):
-    """Fit on unique training molecules, or reload the statistics of an earlier start of this run."""
-    path = os.path.join(save_dir, "input_norm.pt")
-    if os.path.exists(path):
-        return InputNormalizer.from_state_dict(torch.load(path))
-    unique = np.unique(train_set.rows, return_index=True)[1]
-    if data.input_norm_molecules is not None:
-        unique = np.random.default_rng(seed).permutation(unique)[: data.input_norm_molecules]
-    loader = torch.utils.data.DataLoader(torch.utils.data.Subset(train_set, unique.tolist()), batch_size=None,
-                                         num_workers=data.num_workers)
-    normalizer = InputNormalizer.fit(loader, len(data.matrices))
-    os.makedirs(save_dir, exist_ok=True)
-    torch.save(normalizer.state_dict(), path)
-    return normalizer
 
 
 def main():
@@ -71,6 +54,14 @@ def main():
     data = config.data
 
     def dataset(part):
+        if data.dataset == "qm9star":
+            train = part == "train"
+            return QM9StarOrbital(data.h5_path, part, unit=data.unit, orbital=data.orbital, matrices=data.matrices,
+                                  edge_log_cutoff=data.edge_log_cutoff,
+                                  size=data.train_size if train else data.eval_size,
+                                  subset_seed=data.train_subset_seed if train else None,
+                                  repeat=data.train_repeat if train else 1, name=part,
+                                  conformers=data.conformers)
         indices = load_split(data.split_path, part)
         if part == "train":
             if data.train_subset_seed is not None:
@@ -81,14 +72,9 @@ def main():
         if part != "train" and data.eval_size is not None:
             indices = indices[: data.eval_size]
         return QM9Orbital(data.h5_path, indices, data.target, unit=data.unit, orbital=data.orbital,
-                          matrices=data.matrices, edge_log_cutoff=data.edge_log_cutoff, name=part,
-                          graph_matrices=data.graph_matrices, basis=data.basis, baseline_group=data.baseline_group)
+                          matrices=data.matrices, edge_log_cutoff=data.edge_log_cutoff, name=part)
 
     train_set, val_set, test_set = dataset("train"), dataset("val"), dataset("test")
-    if data.input_norm:
-        normalizer = input_normalizer(train_set, data, config.save_dir, config.seed)
-        for part in (train_set, val_set, test_set):
-            part.normalizer = normalizer
     loader_args = dict(batch_size=data.batch_size, num_workers=data.num_workers, persistent_workers=data.num_workers > 0)
     train_loader = DataLoader(train_set, shuffle=True, drop_last=True, **loader_args)
     val_loader = DataLoader(val_set, **loader_args)
@@ -96,8 +82,9 @@ def main():
 
     def build_model():
         backbone = build_backbone(config.model.backbone, n_matrices=len(data.matrices), orbital=data.orbital,
-                                  edge_shells=edge_shells(data.basis), **config.model.kwargs)
-        return OrbLearnModel(backbone, head=config.model.head, delta=config.model.delta)
+                                  **config.model.kwargs)
+        return OrbLearnModel(backbone, head=config.model.head, delta=config.model.delta,
+                             charge_offset=config.model.charge_offset)
 
     model = build_model()
     fit_element_shifts(model, train_set, normalize=config.model.normalize)

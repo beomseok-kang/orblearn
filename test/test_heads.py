@@ -64,8 +64,6 @@ VARIANTS = [
 @pytest.mark.parametrize("variant", VARIANTS, ids=["aml", "oml-interleave", "oml-embedding", "oml-replace-env"])
 def test_backbone_symmetry(name, variant):
     from orblearn.models.wrappers import build_backbone
-    if name == "nequip":
-        pytest.importorskip("nequip")
     torch.manual_seed(0)
     R = o3.rand_matrix()
     batch = Batch.from_data_list([molecule(POS), molecule(POS @ R.numpy().T)])

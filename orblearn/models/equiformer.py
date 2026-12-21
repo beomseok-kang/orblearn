@@ -11,6 +11,7 @@ import torch
 from e3nn import o3
 from torch_cluster import radius_graph
 
+from ..modules.embedding import ChargeSpinEmbedding
 from .base import OrbLearnBackbone
 from .equiformer_v3.equiformer_v3 import EquiformerV3_OC
 
@@ -40,11 +41,11 @@ def from_e3nn_layout(x, lmax, channels):
 
 
 class EquiformerV3(OrbLearnBackbone):
-    def __init__(self, orbital=True, n_matrices=4, edge_shells=(2, 1, 0), placement="interleave", envelope=False, envelope_cutoff=15.0,
+    def __init__(self, orbital=True, n_matrices=4, placement="interleave", envelope=False, envelope_cutoff=15.0,
                  r_max=5.0, num_layers=6, num_channels=128, lmax=4, mmax=2, num_heads=8, attn_hidden_channels=64,
                  attn_alpha_channels=64, attn_value_channels=16, ffn_hidden_channels=512, edge_channels=128,
                  num_radial_basis=128, attn_grid_resolution_list=(14, 8), ffn_grid_resolution_list=(14, 14),
-                 avg_num_nodes=18.0, embedding_kwargs=None, **kwargs):
+                 avg_num_nodes=18.0, embedding_kwargs=None, charge_spin=False, **kwargs):
         super().__init__()
         self.r_max = r_max
         self.lmax = lmax
@@ -65,8 +66,10 @@ class EquiformerV3(OrbLearnBackbone):
         del self.model.energy_block
         if orbital:
             del self.model.sphere_embedding, self.model.distance_expansion
+        # AML only: in OML, charge and spin reach the model through the spin-polarized matrices
+        self.charge_spin = ChargeSpinEmbedding(num_channels) if charge_spin and not orbital else None
         self.irreps_node = self.irreps_out = so3_irreps(lmax, num_channels)
-        self.setup_orbital(orbital, n_matrices, num_layers, placement, embedding_kwargs, edge_shells)
+        self.setup_orbital(orbital, n_matrices, num_layers, placement, embedding_kwargs)
         if orbital and placement == "replace":
             for block in self.model.blocks:
                 del block.ga  # graph attention is replaced by the orbital BraKet update
@@ -84,6 +87,9 @@ class EquiformerV3(OrbLearnBackbone):
         if edges is None:
             rbf, envelope = model._forward_edge(dist, vec)
             x = model._forward_embedding(data.z, rbf, edge_index, envelope)
+            if self.charge_spin is not None:
+                system = self.charge_spin(data.charge, data.spin)[data.batch]
+                x = torch.cat([x[:, :1] + system.unsqueeze(1), x[:, 1:]], dim=1)
         else:
             model.so3_rotation.set_wigner(model._init_edge_rot_mat(vec))
             envelope = model.envelope_func(dist) if model.envelope_func is not None else None
